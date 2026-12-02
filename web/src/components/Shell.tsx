@@ -1,3 +1,4 @@
+
 import type { ReactNode } from "react";
 
 type Page = "home" | "bills";

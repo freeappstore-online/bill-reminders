@@ -1,5 +1,16 @@
-import { useState, useEffect, useCallback } from "react";
+/** @jsxRuntime classic */
+/** @jsx React.createElement */
+import * as React from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Shell } from "./components/Shell";
+
+declare global {
+  namespace JSX {
+    interface IntrinsicElements {
+      [elementName: string]: any;
+    }
+  }
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -146,8 +157,8 @@ interface ModalProps {
 function BillModal({ bill, preset, onSave, onClose }: ModalProps) {
   const isEdit = !!bill;
   const [name, setName] = useState(bill?.name ?? preset?.name ?? "");
-  const [amount, setAmount] = useState(bill ? String(bill.amount) : "");
-  const [dueDate, setDueDate] = useState(bill?.dueDate ?? today());
+  const [amount, setAmount] = useState(bill ? String(bill.amount) : preset?.amount != null ? String(preset.amount) : "");
+  const [dueDate, setDueDate] = useState(bill?.dueDate ?? preset?.dueDate ?? (preset ? "" : today()));
   const [frequency, setFrequency] = useState<Frequency>(bill?.frequency ?? preset?.frequency ?? "monthly");
   const [category, setCategory] = useState(bill?.category ?? preset?.category ?? "Other");
   const [notes, setNotes] = useState(bill?.notes ?? "");
@@ -175,7 +186,7 @@ function BillModal({ bill, preset, onSave, onClose }: ModalProps) {
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: "rgba(0,0,0,0.45)" }}
-      onClick={e => e.target === e.currentTarget && onClose()}
+      onClick={(e: React.MouseEvent<HTMLDivElement>) => e.target === e.currentTarget && onClose()}
     >
       <div className="w-full max-w-md rounded-[1.25rem] p-6 shadow-2xl flex flex-col gap-4"
         style={{ background: "var(--paper)", border: "1px solid var(--line)" }}>
@@ -191,19 +202,19 @@ function BillModal({ bill, preset, onSave, onClose }: ModalProps) {
           <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Bill Name</label>
           <input className="rounded-[0.75rem] px-3 py-2 text-sm outline-none" style={inputStyle}
             placeholder="e.g. Rent, Netflix…" value={name}
-            onChange={e => { setName(e.target.value); setError(""); }} />
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setName(e.target.value); setError(""); }} />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
             <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Amount (A$)</label>
             <input type="number" min="0" step="0.01" className="rounded-[0.75rem] px-3 py-2 text-sm outline-none"
               style={inputStyle} placeholder="0.00" value={amount}
-              onChange={e => { setAmount(e.target.value); setError(""); }} />
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setAmount(e.target.value); setError(""); }} />
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Category</label>
             <select className="rounded-[0.75rem] px-3 py-2 text-sm outline-none" style={inputStyle}
-              value={category} onChange={e => setCategory(e.target.value)}>
+              value={category} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setCategory(e.target.value)}>
               {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
@@ -212,12 +223,12 @@ function BillModal({ bill, preset, onSave, onClose }: ModalProps) {
           <div className="flex flex-col gap-1">
             <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Due Date</label>
             <input type="date" className="rounded-[0.75rem] px-3 py-2 text-sm outline-none" style={inputStyle}
-              value={dueDate} onChange={e => { setDueDate(e.target.value); setError(""); }} />
+              value={dueDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setDueDate(e.target.value); setError(""); }} />
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Frequency</label>
             <select className="rounded-[0.75rem] px-3 py-2 text-sm outline-none" style={inputStyle}
-              value={frequency} onChange={e => setFrequency(e.target.value as Frequency)}>
+              value={frequency} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setFrequency(e.target.value as Frequency)}>
               {(Object.keys(FREQ_LABELS) as Frequency[]).map(f => (
                 <option key={f} value={f}>{FREQ_LABELS[f]}</option>
               ))}
@@ -243,7 +254,7 @@ function BillModal({ bill, preset, onSave, onClose }: ModalProps) {
           <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Notes (optional)</label>
           <textarea rows={2} className="rounded-[0.75rem] px-3 py-2 text-sm outline-none resize-none"
             style={inputStyle} placeholder="Account number, website, etc."
-            value={notes} onChange={e => setNotes(e.target.value)} />
+            value={notes} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setNotes(e.target.value)} />
         </div>
         <div className="flex gap-3 pt-1">
           <button onClick={onClose} className="flex-1 rounded-[0.75rem] py-2 text-sm font-semibold"
@@ -579,12 +590,15 @@ interface BillsPageProps {
   onSave: (b: Bill) => void;
   onDelete: (id: string) => void;
   onTogglePaid: (id: string) => void;
+  onUploadReceipt: () => void;
+  isReadingReceipt: boolean;
+  uploadError: string;
   openAddModal: boolean;
   openPreset: Partial<Bill> | null;
   onClearOpenAdd: () => void;
 }
 
-function BillsPage({ bills, onSave, onDelete, onTogglePaid, openAddModal, openPreset, onClearOpenAdd }: BillsPageProps) {
+function BillsPage({ bills, onSave, onDelete, onTogglePaid, onUploadReceipt, isReadingReceipt, uploadError, openAddModal, openPreset, onClearOpenAdd }: BillsPageProps) {
   const [tab, setTab] = useState<Tab>("all");
   const [sortBy, setSortBy] = useState<"dueDate" | "amount" | "name">("dueDate");
   const [showModal, setShowModal] = useState(false);
@@ -631,12 +645,33 @@ function BillsPage({ bills, onSave, onDelete, onTogglePaid, openAddModal, openPr
           <h1 className="text-3xl font-bold" style={{ fontFamily: "Fraunces, serif" }}>All Bills</h1>
           <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>Manage your recurring payments</p>
         </div>
-        <button onClick={() => { setEditBill(null); setActivePreset(null); setShowModal(true); }}
-          className="flex items-center gap-2 px-4 py-2 rounded-[0.75rem] font-bold text-white text-sm shadow"
-          style={{ background: "var(--accent)" }}>
-          <span className="text-lg leading-none">+</span> Add Bill
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button
+            type="button"
+            onClick={onUploadReceipt}
+            disabled={isReadingReceipt}
+            className="flex items-center justify-center gap-2 px-4 py-2 rounded-[0.75rem] font-bold text-sm"
+            style={{ border: "1px solid var(--line)", color: "var(--ink)", opacity: isReadingReceipt ? 0.6 : 1 }}
+          >
+            {isReadingReceipt ? "Scanning receipt…" : "Upload Receipt"}
+          </button>
+          <button onClick={() => { setEditBill(null); setActivePreset(null); setShowModal(true); }}
+            className="flex items-center justify-center gap-2 px-4 py-2 rounded-[0.75rem] font-bold text-white text-sm shadow"
+            style={{ background: "var(--accent)" }}>
+            <span className="text-lg leading-none">+</span> Add Bill
+          </button>
+        </div>
       </div>
+      <p className="text-xs mb-3" style={{ color: "var(--muted)" }}>
+        Upload an image or PDF to suggest bill details. Check the extracted fields before saving.
+        Receipts stay in your browser; OCR files download on first use. PDFs are limited to 5 pages.
+      </p>
+      {uploadError && (
+        <p role="alert" className="text-sm rounded-lg px-3 py-2 mb-4"
+          style={{ background: "rgba(220,38,38,0.1)", color: "var(--error)" }}>
+          {uploadError}
+        </p>
+      )}
 
       {/* Tabs */}
       <div className="flex gap-1 mb-4 p-1 rounded-[1rem]" style={{ background: "var(--panel)" }}>
@@ -754,6 +789,9 @@ export default function App() {
   const [page, setPage] = useState<Page>("home");
   const [triggerAddModal, setTriggerAddModal] = useState(false);
   const [addPreset, setAddPreset] = useState<Partial<Bill> | null>(null);
+  const [isReadingReceipt, setIsReadingReceipt] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const receiptInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(bills));
@@ -796,26 +834,64 @@ export default function App() {
     setTriggerAddModal(true);
   }, []);
 
+  const openReceiptPicker = useCallback(() => {
+    setUploadError("");
+    receiptInputRef.current?.click();
+  }, []);
+
+  async function handleReceiptUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setPage("bills");
+    setUploadError("");
+    setIsReadingReceipt(true);
+    try {
+      const { readReceiptText, suggestReceiptFields } = await import("./receiptOcr");
+      const text = await readReceiptText(file);
+      if (!text) throw new Error("No readable text was found. Try a clearer image or PDF.");
+      setAddPreset(suggestReceiptFields(text, file.name));
+      setTriggerAddModal(true);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : "The receipt could not be scanned.");
+    } finally {
+      setIsReadingReceipt(false);
+    }
+  }
+
   return (
     <Shell page={page} onNavigate={setPage}>
-      {page === "home" ? (
-        <HomePage
-          bills={bills}
-          onGoToBills={() => setPage("bills")}
-          onAddBill={() => handleAddBill()}
-          onTogglePaid={togglePaid}
+      <React.Fragment>
+        <input
+          ref={receiptInputRef}
+          type="file"
+          accept="image/*,application/pdf,.pdf"
+          className="hidden"
+          onChange={handleReceiptUpload}
         />
-      ) : (
-        <BillsPage
-          bills={bills}
-          onSave={saveBill}
-          onDelete={deleteBill}
-          onTogglePaid={togglePaid}
-          openAddModal={triggerAddModal}
-          openPreset={addPreset}
-          onClearOpenAdd={() => setTriggerAddModal(false)}
-        />
-      )}
+        {page === "home" ? (
+          <HomePage
+            bills={bills}
+            onGoToBills={() => setPage("bills")}
+            onAddBill={() => handleAddBill()}
+            onTogglePaid={togglePaid}
+          />
+        ) : (
+          <BillsPage
+            bills={bills}
+            onSave={saveBill}
+            onDelete={deleteBill}
+            onTogglePaid={togglePaid}
+            onUploadReceipt={openReceiptPicker}
+            isReadingReceipt={isReadingReceipt}
+            uploadError={uploadError}
+            openAddModal={triggerAddModal}
+            openPreset={addPreset}
+            onClearOpenAdd={() => setTriggerAddModal(false)}
+          />
+        )}
+      </React.Fragment>
     </Shell>
   );
 }
