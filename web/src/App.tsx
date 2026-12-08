@@ -1,11 +1,22 @@
-import { useState, useEffect, useCallback } from "react";
+/** @jsxRuntime classic */
+/** @jsx React.createElement */
+import * as React from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Shell } from "./components/Shell";
+
+declare global {
+  namespace JSX {
+    interface IntrinsicElements {
+      [elementName: string]: any;
+    }
+  }
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type Frequency = "once" | "weekly" | "monthly" | "yearly";
 type Status = "upcoming" | "due-soon" | "overdue" | "paid";
-type Page = "home" | "bills";
+type Page = "home" | "bills" | "income";
 type Tab = "all" | "upcoming" | "overdue" | "paid";
 
 interface Bill {
@@ -21,9 +32,20 @@ interface Bill {
   color: string;
 }
 
+interface Income {
+  id: string;
+  name: string;
+  amount: number;
+  date: string;
+  category: string;
+  notes: string;
+  color: string;
+}
+
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const STORAGE_KEY = "billreminder_bills";
+const INCOME_STORAGE_KEY = "billreminder_income";
 
 const CATEGORIES = [
   "Housing", "Utilities", "Insurance", "Subscriptions",
@@ -35,6 +57,8 @@ const CATEGORY_ICONS: Record<string, string> = {
   Loans: "🏦", "Credit Card": "💳", Phone: "📱", Internet: "🌐",
   Food: "🛒", Other: "📄",
 };
+
+const INCOME_CATEGORIES = ["Salary", "Freelance", "Investment", "Benefits", "Other"];
 
 const COLORS = [
   "#2563eb", "#16a34a", "#d97706", "#dc2626",
@@ -146,8 +170,8 @@ interface ModalProps {
 function BillModal({ bill, preset, onSave, onClose }: ModalProps) {
   const isEdit = !!bill;
   const [name, setName] = useState(bill?.name ?? preset?.name ?? "");
-  const [amount, setAmount] = useState(bill ? String(bill.amount) : "");
-  const [dueDate, setDueDate] = useState(bill?.dueDate ?? today());
+  const [amount, setAmount] = useState(bill ? String(bill.amount) : preset?.amount != null ? String(preset.amount) : "");
+  const [dueDate, setDueDate] = useState(bill?.dueDate ?? preset?.dueDate ?? (preset ? "" : today()));
   const [frequency, setFrequency] = useState<Frequency>(bill?.frequency ?? preset?.frequency ?? "monthly");
   const [category, setCategory] = useState(bill?.category ?? preset?.category ?? "Other");
   const [notes, setNotes] = useState(bill?.notes ?? "");
@@ -175,7 +199,7 @@ function BillModal({ bill, preset, onSave, onClose }: ModalProps) {
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: "rgba(0,0,0,0.45)" }}
-      onClick={e => e.target === e.currentTarget && onClose()}
+      onClick={(e: React.MouseEvent<HTMLDivElement>) => e.target === e.currentTarget && onClose()}
     >
       <div className="w-full max-w-md rounded-[1.25rem] p-6 shadow-2xl flex flex-col gap-4"
         style={{ background: "var(--paper)", border: "1px solid var(--line)" }}>
@@ -191,19 +215,19 @@ function BillModal({ bill, preset, onSave, onClose }: ModalProps) {
           <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Bill Name</label>
           <input className="rounded-[0.75rem] px-3 py-2 text-sm outline-none" style={inputStyle}
             placeholder="e.g. Rent, Netflix…" value={name}
-            onChange={e => { setName(e.target.value); setError(""); }} />
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setName(e.target.value); setError(""); }} />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
             <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Amount (A$)</label>
             <input type="number" min="0" step="0.01" className="rounded-[0.75rem] px-3 py-2 text-sm outline-none"
               style={inputStyle} placeholder="0.00" value={amount}
-              onChange={e => { setAmount(e.target.value); setError(""); }} />
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setAmount(e.target.value); setError(""); }} />
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Category</label>
             <select className="rounded-[0.75rem] px-3 py-2 text-sm outline-none" style={inputStyle}
-              value={category} onChange={e => setCategory(e.target.value)}>
+              value={category} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setCategory(e.target.value)}>
               {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
@@ -212,12 +236,12 @@ function BillModal({ bill, preset, onSave, onClose }: ModalProps) {
           <div className="flex flex-col gap-1">
             <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Due Date</label>
             <input type="date" className="rounded-[0.75rem] px-3 py-2 text-sm outline-none" style={inputStyle}
-              value={dueDate} onChange={e => { setDueDate(e.target.value); setError(""); }} />
+              value={dueDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setDueDate(e.target.value); setError(""); }} />
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Frequency</label>
             <select className="rounded-[0.75rem] px-3 py-2 text-sm outline-none" style={inputStyle}
-              value={frequency} onChange={e => setFrequency(e.target.value as Frequency)}>
+              value={frequency} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setFrequency(e.target.value as Frequency)}>
               {(Object.keys(FREQ_LABELS) as Frequency[]).map(f => (
                 <option key={f} value={f}>{FREQ_LABELS[f]}</option>
               ))}
@@ -243,7 +267,7 @@ function BillModal({ bill, preset, onSave, onClose }: ModalProps) {
           <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Notes (optional)</label>
           <textarea rows={2} className="rounded-[0.75rem] px-3 py-2 text-sm outline-none resize-none"
             style={inputStyle} placeholder="Account number, website, etc."
-            value={notes} onChange={e => setNotes(e.target.value)} />
+            value={notes} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setNotes(e.target.value)} />
         </div>
         <div className="flex gap-3 pt-1">
           <button onClick={onClose} className="flex-1 rounded-[0.75rem] py-2 text-sm font-semibold"
@@ -253,6 +277,117 @@ function BillModal({ bill, preset, onSave, onClose }: ModalProps) {
           <button onClick={handleSave} className="flex-1 rounded-[0.75rem] py-2 text-sm font-bold text-white"
             style={{ background: color }}>
             {isEdit ? "Save Changes" : "Add Bill"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Income Modal ─────────────────────────────────────────────────────────────
+
+interface IncomeModalProps {
+  income?: Income | null;
+  onSave: (income: Income) => void;
+  onClose: () => void;
+}
+
+function IncomeModal({ income, onSave, onClose }: IncomeModalProps) {
+  const [name, setName] = useState(income?.name ?? "");
+  const [amount, setAmount] = useState(income ? String(income.amount) : "");
+  const [date, setDate] = useState(income?.date ?? today());
+  const [category, setCategory] = useState(income?.category ?? "Salary");
+  const [notes, setNotes] = useState(income?.notes ?? "");
+  const [color, setColor] = useState(income?.color ?? COLORS[1]);
+  const [error, setError] = useState("");
+
+  function handleSave() {
+    if (!name.trim()) { setError("Income source is required."); return; }
+    const amt = parseFloat(amount);
+    if (!Number.isFinite(amt) || amt < 0) { setError("Enter a valid amount."); return; }
+    if (!date) { setError("Date is required."); return; }
+    onSave({
+      id: income?.id ?? newId(),
+      name: name.trim(), amount: amt, date, category, notes: notes.trim(), color,
+    });
+  }
+
+  const inputStyle = {
+    background: "var(--panel)", border: "1px solid var(--line)", color: "var(--ink)",
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: "rgba(0,0,0,0.45)" }}
+      onClick={(e: React.MouseEvent<HTMLDivElement>) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="w-full max-w-md rounded-[1.25rem] p-6 shadow-2xl flex flex-col gap-4"
+        style={{ background: "var(--paper)", border: "1px solid var(--line)" }}>
+        <h2 className="text-xl font-bold" style={{ fontFamily: "Fraunces, serif" }}>
+          {income ? "Edit Income" : "Add Income"}
+        </h2>
+        {error && (
+          <p role="alert" className="text-sm rounded-lg px-3 py-2"
+            style={{ background: "rgba(220,38,38,0.1)", color: "var(--error)" }}>
+            {error}
+          </p>
+        )}
+        <div className="flex flex-col gap-1">
+          <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Income Source</label>
+          <input className="rounded-[0.75rem] px-3 py-2 text-sm outline-none" style={inputStyle}
+            placeholder="e.g. Salary, Freelance project…" value={name}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setName(e.target.value); setError(""); }} />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1">
+            <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Amount (A$)</label>
+            <input type="number" min="0" step="0.01" className="rounded-[0.75rem] px-3 py-2 text-sm outline-none"
+              style={inputStyle} placeholder="0.00" value={amount}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setAmount(e.target.value); setError(""); }} />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Category</label>
+            <select className="rounded-[0.75rem] px-3 py-2 text-sm outline-none" style={inputStyle}
+              value={category} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setCategory(e.target.value)}>
+              {INCOME_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Date Received</label>
+          <input type="date" className="rounded-[0.75rem] px-3 py-2 text-sm outline-none" style={inputStyle}
+            value={date} onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setDate(e.target.value); setError(""); }} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Color</label>
+          <div className="flex gap-2 flex-wrap">
+            {COLORS.map(c => (
+              <button key={c} type="button" aria-label={`Select color ${c}`} onClick={() => setColor(c)}
+                className="w-7 h-7 rounded-full transition-transform"
+                style={{
+                  background: c,
+                  outline: color === c ? "3px solid var(--ink)" : "3px solid transparent",
+                  outlineOffset: "2px",
+                  transform: color === c ? "scale(1.15)" : "scale(1)",
+                }} />
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-sm font-semibold" style={{ color: "var(--muted)" }}>Notes (optional)</label>
+          <textarea rows={2} className="rounded-[0.75rem] px-3 py-2 text-sm outline-none resize-none"
+            style={inputStyle} placeholder="Additional details"
+            value={notes} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setNotes(e.target.value)} />
+        </div>
+        <div className="flex gap-3 pt-1">
+          <button onClick={onClose} className="flex-1 rounded-[0.75rem] py-2 text-sm font-semibold"
+            style={{ border: "1px solid var(--line)", color: "var(--muted)" }}>
+            Cancel
+          </button>
+          <button onClick={handleSave} className="flex-1 rounded-[0.75rem] py-2 text-sm font-bold text-white"
+            style={{ background: color }}>
+            {income ? "Save Changes" : "Add Income"}
           </button>
         </div>
       </div>
@@ -348,12 +483,15 @@ function BillCard({ bill, onEdit, onDelete, onTogglePaid }: BillCardProps) {
 
 interface HomePageProps {
   bills: Bill[];
+  incomes: Income[];
   onGoToBills: () => void;
   onAddBill: () => void;
+  onAddIncome: () => void;
+  onGoToIncome: () => void;
   onTogglePaid: (id: string) => void;
 }
 
-function HomePage({ bills, onGoToBills, onAddBill, onTogglePaid }: HomePageProps) {
+function HomePage({ bills, incomes, onGoToBills, onAddBill, onAddIncome, onGoToIncome, onTogglePaid }: HomePageProps) {
   const unpaid = bills.filter(b => !b.paid);
   const overdue = unpaid.filter(b => daysUntil(b.dueDate) < 0);
   const dueSoon = unpaid.filter(b => { const d = daysUntil(b.dueDate); return d >= 0 && d <= 7; });
@@ -361,6 +499,9 @@ function HomePage({ bills, onGoToBills, onAddBill, onTogglePaid }: HomePageProps
   const totalPaidThisMonth = bills
     .filter(b => b.paid && b.paidDate?.startsWith(today().slice(0, 7)))
     .reduce((s, b) => s + b.amount, 0);
+  const incomeThisMonth = incomes
+    .filter(income => income.date.startsWith(today().slice(0, 7)))
+    .reduce((s, income) => s + income.amount, 0);
 
   const urgent = [...overdue, ...dueSoon].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 4);
 
@@ -372,7 +513,7 @@ function HomePage({ bills, onGoToBills, onAddBill, onTogglePaid }: HomePageProps
   const monthName = new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" });
 
   // Empty state — no bills added yet
-  if (bills.length === 0) {
+  if (bills.length === 0 && incomes.length === 0) {
     return (
       <div className="max-w-2xl mx-auto flex flex-col gap-6">
         <div>
@@ -386,16 +527,23 @@ function HomePage({ bills, onGoToBills, onAddBill, onTogglePaid }: HomePageProps
           style={{ border: "2px dashed var(--line)" }}>
           <span className="text-6xl">💸</span>
           <div>
-            <h2 className="text-xl font-bold" style={{ fontFamily: "Fraunces, serif" }}>No bills yet</h2>
+            <h2 className="text-xl font-bold" style={{ fontFamily: "Fraunces, serif" }}>Start tracking your money</h2>
             <p className="text-sm mt-1 max-w-xs mx-auto" style={{ color: "var(--muted)" }}>
-              Add your first bill to start tracking due dates, get overdue alerts, and see your spending breakdown.
+              Add bills to track upcoming payments, or log income to see what you’ve earned.
             </p>
           </div>
-          <button onClick={onAddBill}
-            className="px-6 py-3 rounded-[0.75rem] font-bold text-white text-sm shadow"
-            style={{ background: "var(--accent)" }}>
-            ➕ Add Your First Bill
-          </button>
+          <div className="flex flex-wrap justify-center gap-3">
+            <button onClick={onAddBill}
+              className="px-6 py-3 rounded-[0.75rem] font-bold text-white text-sm shadow"
+              style={{ background: "var(--accent)" }}>
+              ➕ Add Your First Bill
+            </button>
+            <button onClick={onAddIncome}
+              className="px-6 py-3 rounded-[0.75rem] font-bold text-white text-sm shadow"
+              style={{ background: "var(--success)" }}>
+              ➕ Add Income
+            </button>
+          </div>
         </div>
 
         {/* Quick-add presets */}
@@ -480,6 +628,34 @@ function HomePage({ bills, onGoToBills, onAddBill, onTogglePaid }: HomePageProps
           <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>Total Bills</p>
           <p className="text-2xl font-bold" style={{ fontFamily: "Fraunces, serif" }}>{bills.length}</p>
           <p className="text-xs" style={{ color: "var(--muted)" }}>{bills.filter(b => b.paid).length} paid</p>
+        </div>
+      </div>
+
+      {/* Income overview */}
+      <div className="rounded-[1.25rem] p-4 flex items-center justify-between gap-3"
+        style={{ background: "var(--panel)", border: "1px solid var(--line)" }}>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            Income This Month
+          </p>
+          <p className="text-2xl font-bold mt-1" style={{ fontFamily: "Fraunces, serif", color: "var(--success)" }}>
+            {formatCurrency(incomeThisMonth)}
+          </p>
+          <p className="text-xs" style={{ color: "var(--muted)" }}>
+            {incomes.filter(income => income.date.startsWith(today().slice(0, 7))).length} income entries
+          </p>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button onClick={onAddIncome}
+            className="px-3 py-2 rounded-[0.75rem] font-bold text-white text-sm"
+            style={{ background: "var(--success)" }}>
+            + Add Income
+          </button>
+          <button onClick={onGoToIncome}
+            className="px-3 py-2 rounded-[0.75rem] font-semibold text-sm"
+            style={{ border: "1px solid var(--line)", color: "var(--ink)" }}>
+            Manage Income
+          </button>
         </div>
       </div>
 
@@ -579,12 +755,15 @@ interface BillsPageProps {
   onSave: (b: Bill) => void;
   onDelete: (id: string) => void;
   onTogglePaid: (id: string) => void;
+  onUploadReceipt: () => void;
+  isReadingReceipt: boolean;
+  uploadError: string;
   openAddModal: boolean;
   openPreset: Partial<Bill> | null;
   onClearOpenAdd: () => void;
 }
 
-function BillsPage({ bills, onSave, onDelete, onTogglePaid, openAddModal, openPreset, onClearOpenAdd }: BillsPageProps) {
+function BillsPage({ bills, onSave, onDelete, onTogglePaid, onUploadReceipt, isReadingReceipt, uploadError, openAddModal, openPreset, onClearOpenAdd }: BillsPageProps) {
   const [tab, setTab] = useState<Tab>("all");
   const [sortBy, setSortBy] = useState<"dueDate" | "amount" | "name">("dueDate");
   const [showModal, setShowModal] = useState(false);
@@ -631,12 +810,33 @@ function BillsPage({ bills, onSave, onDelete, onTogglePaid, openAddModal, openPr
           <h1 className="text-3xl font-bold" style={{ fontFamily: "Fraunces, serif" }}>All Bills</h1>
           <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>Manage your recurring payments</p>
         </div>
-        <button onClick={() => { setEditBill(null); setActivePreset(null); setShowModal(true); }}
-          className="flex items-center gap-2 px-4 py-2 rounded-[0.75rem] font-bold text-white text-sm shadow"
-          style={{ background: "var(--accent)" }}>
-          <span className="text-lg leading-none">+</span> Add Bill
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button
+            type="button"
+            onClick={onUploadReceipt}
+            disabled={isReadingReceipt}
+            className="flex items-center justify-center gap-2 px-4 py-2 rounded-[0.75rem] font-bold text-sm"
+            style={{ border: "1px solid var(--line)", color: "var(--ink)", opacity: isReadingReceipt ? 0.6 : 1 }}
+          >
+            {isReadingReceipt ? "Scanning receipt…" : "Upload Receipt"}
+          </button>
+          <button onClick={() => { setEditBill(null); setActivePreset(null); setShowModal(true); }}
+            className="flex items-center justify-center gap-2 px-4 py-2 rounded-[0.75rem] font-bold text-white text-sm shadow"
+            style={{ background: "var(--accent)" }}>
+            <span className="text-lg leading-none">+</span> Add Bill
+          </button>
+        </div>
       </div>
+      <p className="text-xs mb-3" style={{ color: "var(--muted)" }}>
+        Upload an image or PDF to suggest bill details. Check the extracted fields before saving.
+        Receipts stay in your browser; OCR files download on first use. PDFs are limited to 5 pages.
+      </p>
+      {uploadError && (
+        <p role="alert" className="text-sm rounded-lg px-3 py-2 mb-4"
+          style={{ background: "rgba(220,38,38,0.1)", color: "var(--error)" }}>
+          {uploadError}
+        </p>
+      )}
 
       {/* Tabs */}
       <div className="flex gap-1 mb-4 p-1 rounded-[1rem]" style={{ background: "var(--panel)" }}>
@@ -741,6 +941,150 @@ function BillsPage({ bills, onSave, onDelete, onTogglePaid, openAddModal, openPr
   );
 }
 
+// ─── Income Page ──────────────────────────────────────────────────────────────
+
+interface IncomePageProps {
+  incomes: Income[];
+  onSave: (income: Income) => void;
+  onDelete: (id: string) => void;
+  openAddModal: boolean;
+  onClearOpenAdd: () => void;
+}
+
+function IncomePage({ incomes, onSave, onDelete, openAddModal, onClearOpenAdd }: IncomePageProps) {
+  const [showModal, setShowModal] = useState(false);
+  const [editIncome, setEditIncome] = useState<Income | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (openAddModal) {
+      setEditIncome(null);
+      setShowModal(true);
+      onClearOpenAdd();
+    }
+  }, [openAddModal, onClearOpenAdd]);
+
+  const sortedIncomes = [...incomes].sort((a, b) => b.date.localeCompare(a.date));
+  const totalThisMonth = incomes
+    .filter(income => income.date.startsWith(today().slice(0, 7)))
+    .reduce((sum, income) => sum + income.amount, 0);
+
+  function closeModal() {
+    setShowModal(false);
+    setEditIncome(null);
+  }
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-3xl font-bold" style={{ fontFamily: "Fraunces, serif" }}>Income</h1>
+          <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>Track the money you receive</p>
+        </div>
+        <button onClick={() => { setEditIncome(null); setShowModal(true); }}
+          className="flex items-center justify-center gap-2 px-4 py-2 rounded-[0.75rem] font-bold text-white text-sm shadow"
+          style={{ background: "var(--success)" }}>
+          <span className="text-lg leading-none">+</span> Add Income
+        </button>
+      </div>
+
+      <div className="rounded-[1.25rem] p-5 mb-5"
+        style={{ background: "var(--panel)", border: "1px solid var(--line)" }}>
+        <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+          Income This Month
+        </p>
+        <p className="text-3xl font-bold mt-1" style={{ fontFamily: "Fraunces, serif", color: "var(--success)" }}>
+          {formatCurrency(totalThisMonth)}
+        </p>
+      </div>
+
+      {sortedIncomes.length === 0 ? (
+        <div className="rounded-[1.25rem] p-12 text-center" style={{ border: "2px dashed var(--line)" }}>
+          <p className="text-4xl mb-3">💰</p>
+          <p className="font-semibold" style={{ fontFamily: "Fraunces, serif" }}>No income recorded yet</p>
+          <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>
+            Add your first income entry to start tracking what you earn.
+          </p>
+          <button onClick={() => { setEditIncome(null); setShowModal(true); }}
+            className="mt-4 px-5 py-2 rounded-[0.75rem] font-bold text-white text-sm"
+            style={{ background: "var(--success)" }}>
+            ➕ Add Income
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3 pb-4">
+          {sortedIncomes.map(income => (
+            <div key={income.id} className="rounded-[1.25rem] p-4 flex items-start gap-3"
+              style={{ background: "var(--paper)", border: "1px solid var(--line)" }}>
+              <div className="w-10 h-10 rounded-full flex items-center justify-center text-xl shrink-0"
+                style={{ background: income.color + "22" }}>
+                💰
+              </div>
+              <div className="flex-1 min-w-0">
+                <h2 className="font-bold text-base truncate" style={{ fontFamily: "Fraunces, serif" }}>
+                  {income.name}
+                </h2>
+                <p className="text-sm" style={{ color: "var(--muted)" }}>
+                  {income.category} · {formatDate(income.date)}
+                </p>
+                {income.notes && <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>📝 {income.notes}</p>}
+              </div>
+              <div className="text-right shrink-0">
+                <p className="font-bold text-lg" style={{ color: income.color }}>{formatCurrency(income.amount)}</p>
+                <div className="flex gap-2 mt-2 justify-end">
+                  <button onClick={() => { setEditIncome(income); setShowModal(true); }}
+                    className="px-3 py-1 rounded-[0.75rem] text-sm font-semibold"
+                    style={{ border: "1px solid var(--line)", color: "var(--muted)" }}>
+                    Edit
+                  </button>
+                  <button onClick={() => setDeleteConfirm(income.id)}
+                    className="px-3 py-1 rounded-[0.75rem] text-sm font-semibold"
+                    style={{ background: "rgba(220,38,38,0.08)", color: "var(--error)" }}>
+                    ✕
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {deleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: "rgba(0,0,0,0.45)" }}>
+          <div className="w-full max-w-sm rounded-[1.25rem] p-6 flex flex-col gap-4"
+            style={{ background: "var(--paper)", border: "1px solid var(--line)" }}>
+            <h2 className="text-lg font-bold" style={{ fontFamily: "Fraunces, serif" }}>Delete Income?</h2>
+            <p className="text-sm" style={{ color: "var(--muted)" }}>
+              This will permanently remove this income entry. This action cannot be undone.
+            </p>
+            <div className="flex gap-3">
+              <button onClick={() => setDeleteConfirm(null)}
+                className="flex-1 rounded-[0.75rem] py-2 text-sm font-semibold"
+                style={{ border: "1px solid var(--line)", color: "var(--muted)" }}>
+                Cancel
+              </button>
+              <button onClick={() => { onDelete(deleteConfirm); setDeleteConfirm(null); }}
+                className="flex-1 rounded-[0.75rem] py-2 text-sm font-bold text-white"
+                style={{ background: "var(--error)" }}>
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showModal && (
+        <IncomeModal
+          income={editIncome}
+          onSave={income => { onSave(income); closeModal(); }}
+          onClose={closeModal}
+        />
+      )}
+    </div>
+  );
+}
+
 // ─── App Root ─────────────────────────────────────────────────────────────────
 
 export default function App() {
@@ -750,14 +1094,28 @@ export default function App() {
       return raw ? JSON.parse(raw) : [];
     } catch { return []; }
   });
+  const [incomes, setIncomes] = useState<Income[]>(() => {
+    try {
+      const raw = localStorage.getItem(INCOME_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch { return []; }
+  });
 
   const [page, setPage] = useState<Page>("home");
   const [triggerAddModal, setTriggerAddModal] = useState(false);
+  const [triggerAddIncome, setTriggerAddIncome] = useState(false);
   const [addPreset, setAddPreset] = useState<Partial<Bill> | null>(null);
+  const [isReadingReceipt, setIsReadingReceipt] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const receiptInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(bills));
   }, [bills]);
+
+  useEffect(() => {
+    localStorage.setItem(INCOME_STORAGE_KEY, JSON.stringify(incomes));
+  }, [incomes]);
 
   // Auto-advance recurring bills
   useEffect(() => {
@@ -782,6 +1140,18 @@ export default function App() {
     setBills(prev => prev.filter(b => b.id !== id));
   }, []);
 
+  const saveIncome = useCallback((income: Income) => {
+    setIncomes(prev => {
+      const idx = prev.findIndex(item => item.id === income.id);
+      if (idx >= 0) { const next = [...prev]; next[idx] = income; return next; }
+      return [...prev, income];
+    });
+  }, []);
+
+  const deleteIncome = useCallback((id: string) => {
+    setIncomes(prev => prev.filter(income => income.id !== id));
+  }, []);
+
   const togglePaid = useCallback((id: string) => {
     setBills(prev => prev.map(b => {
       if (b.id !== id) return b;
@@ -796,26 +1166,85 @@ export default function App() {
     setTriggerAddModal(true);
   }, []);
 
+  const handleAddIncome = useCallback(() => {
+    setPage("income");
+    setTriggerAddIncome(true);
+  }, []);
+
+  const goToIncome = useCallback(() => {
+    setPage("income");
+  }, []);
+
+  const openReceiptPicker = useCallback(() => {
+    setUploadError("");
+    receiptInputRef.current?.click();
+  }, []);
+
+  async function handleReceiptUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setPage("bills");
+    setUploadError("");
+    setIsReadingReceipt(true);
+    try {
+      const { readReceiptText, suggestReceiptFields } = await import("./receiptOcr");
+      const text = await readReceiptText(file);
+      if (!text) throw new Error("No readable text was found. Try a clearer image or PDF.");
+      setAddPreset(suggestReceiptFields(text, file.name));
+      setTriggerAddModal(true);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : "The receipt could not be scanned.");
+    } finally {
+      setIsReadingReceipt(false);
+    }
+  }
+
   return (
     <Shell page={page} onNavigate={setPage}>
-      {page === "home" ? (
-        <HomePage
-          bills={bills}
-          onGoToBills={() => setPage("bills")}
-          onAddBill={() => handleAddBill()}
-          onTogglePaid={togglePaid}
+      <React.Fragment>
+        <input
+          ref={receiptInputRef}
+          type="file"
+          accept="image/*,application/pdf,.pdf"
+          className="hidden"
+          onChange={handleReceiptUpload}
         />
-      ) : (
-        <BillsPage
-          bills={bills}
-          onSave={saveBill}
-          onDelete={deleteBill}
-          onTogglePaid={togglePaid}
-          openAddModal={triggerAddModal}
-          openPreset={addPreset}
-          onClearOpenAdd={() => setTriggerAddModal(false)}
-        />
-      )}
+        {page === "home" ? (
+          <HomePage
+            bills={bills}
+            incomes={incomes}
+            onGoToBills={() => setPage("bills")}
+            onAddBill={handleAddBill}
+            onAddIncome={handleAddIncome}
+            onGoToIncome={goToIncome}
+            onTogglePaid={togglePaid}
+          />
+        ) : page === "income" ? (
+          <IncomePage
+            incomes={incomes}
+            onSave={saveIncome}
+            onDelete={deleteIncome}
+            openAddModal={triggerAddIncome}
+            onClearOpenAdd={() => setTriggerAddIncome(false)}
+          />
+        ) : (
+          <BillsPage
+            bills={bills}
+            onSave={saveBill}
+            onDelete={deleteBill}
+            onTogglePaid={togglePaid}
+            onUploadReceipt={openReceiptPicker}
+            isReadingReceipt={isReadingReceipt}
+            uploadError={uploadError}
+            openAddModal={triggerAddModal}
+            openPreset={addPreset}
+            onClearOpenAdd={() => setTriggerAddModal(false)}
+          />
+        )}
+      </React.Fragment>
     </Shell>
   );
 }
+

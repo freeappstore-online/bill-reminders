@@ -1,6 +1,7 @@
+
 import type { ReactNode } from "react";
 
-type Page = "home" | "bills";
+type Page = "home" | "bills" | "income";
 
 interface ShellProps {
   children: ReactNode;
@@ -11,6 +12,7 @@ interface ShellProps {
 const NAV_ITEMS: { id: Page; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "🏠" },
   { id: "bills", label: "Bills", icon: "💸" },
+  { id: "income", label: "Income", icon: "💰" },
 ];
 
 export function Shell({ children, page, onNavigate }: ShellProps) {
