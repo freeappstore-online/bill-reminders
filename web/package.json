@@ -8,9 +8,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@freeappstore/sdk": "^0.20.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19",
     "react-dom": "^19",
-    "@freeappstore/sdk": "^0.20.0"
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1",
